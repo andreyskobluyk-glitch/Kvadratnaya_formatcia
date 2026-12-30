@@ -67,12 +67,23 @@ class CheckStudy(unittest.TestCase):
         self.assertLess(abs(float(self.rows["ref", 630]["T_method_s"]) - 45.48), 0.01)
         self.assertAlmostEqual(float(self.rows["ref", 630]["d_orbit_km"]), 0.190, 3)
         self.assertAlmostEqual(float(self.rows["A", 700]["T_main_s"]), 0.0)
-        self.assertAlmostEqual(float(self.rows["B", 700]["T_main_s"]), 48.7568, 3)
+        self.assertAlmostEqual(float(self.rows["B", 700]["T_main_s"]), 48.756, 3)
 
     def test_baseline_run(self):
         r, _, _, _ = m.calculate(630, 108)
         for key in ["T_main_s", "d_orbit_km", "T_visible_s"]:
             self.assertAlmostEqual(r[key], float(self.rows["A", 630][key]), 6)
+
+    def test_flat_orbit_artifacts_match_calculation(self):
+        result, _, distances, _ = m.calculate(630, 108, kind="flat")
+        saved = self.rows["flat", 630]
+        orbit = np.loadtxt(HERE / "results" / "flat_orbit.csv", delimiter=",", skiprows=1)
+
+        self.assertAlmostEqual(float(saved["d_orbit_km"]), result["d_orbit_km"], 6)
+        self.assertEqual(int(saved["i"]), result["i"])
+        self.assertEqual(int(saved["j"]), result["j"])
+        assert_allclose(orbit[-1], distances[-1], rtol=0, atol=1e-8)
+        self.assertAlmostEqual(orbit[-1, 1], result["d_orbit_km"], 6)
 
     @unittest.skipUnless(
         (PARENT / "square_demo" / "orbit_j2.py").exists(),

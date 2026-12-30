@@ -40,8 +40,8 @@ def frequency(h):
     return np.sqrt(MU / (R + h) ** 3)
 
 
-def fit(h, side, planar=False, nodes=641):
-    """МНК по 4 углам, (3.3)–(3.24). side — поперечная сторона в км."""
+def fit(h, side, planar=False, nodes=641, equal_axes=True):
+    """МНК по 4 углам, (3.3)–(3.24); equal_axes включает ограничение на большую полуось."""
     tau, m, n = 150.0, nodes, frequency(h)
     p = side / h * np.column_stack((G[CORNERS].real, G[CORNERS].imag)) / 9
     base = np.column_stack((np.zeros(4), h * p @ F))
@@ -67,13 +67,14 @@ def fit(h, side, planar=False, nodes=641):
     for j in range(4):
         E[3:, 4 * j + 1: 4 * j + 4] += np.eye(3)  # было '=', стало '+='
 
-    # Равенство больших полуосей: n*x + v_y = 0 для каждого угла.
-    # В переменных q: x = q[j,0], v_y = q[j,2]/tau (side сокращается).
-    E_eq_a = np.zeros((4, 16))
-    for j in range(4):
-        E_eq_a[j, 4 * j] = n  # коэффициент при x
-        E_eq_a[j, 4 * j + 2] = 1.0 / tau  # коэффициент при v_y
-    E = np.vstack([E, E_eq_a])
+    if equal_axes:
+        # Равенство больших полуосей: n*x + v_y = 0 для каждого угла.
+        # В переменных q: x = q[j,0], v_y = q[j,2]/tau (side сокращается).
+        E_eq_a = np.zeros((4, 16))
+        for j in range(4):
+            E_eq_a[j, 4 * j] = n
+            E_eq_a[j, 4 * j + 2] = 1.0 / tau
+        E = np.vstack([E, E_eq_a])
 
     if planar:
         E = np.vstack([E, np.eye(16)[::4]])
@@ -265,7 +266,13 @@ def audit(after, h, step):
 def calculate(h, side, kind="equal", fine=False):
     """kind: equal — две серии, flat — до выравнивания a, ref — контроль PDF."""
     m = 21 if kind == "ref21" else 641
-    raw = fit(h, side, planar=kind in ("equal", "flat"), nodes=m)
+    raw = fit(
+        h,
+        side,
+        planar=kind in ("equal", "flat"),
+        nodes=m,
+        equal_axes=kind == "equal",
+    )
     state = match_axes(raw, h) if kind == "equal" else raw
     delta = np.linalg.norm((state - raw)[:, 3:], axis=1).max() * 1000
     step = 0.5 if fine else 1.0
